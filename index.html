@@ -29,7 +29,7 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-linecap:round;st
 .title{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:clamp(28px,5vh,61px)}
 .brand{display:flex;align-items:center;gap:13px;font-weight:800;font-size:clamp(11px,1vw,17px);letter-spacing:.34em}
 .logo{width:51px;height:25px;fill:var(--acid);stroke:none}
-h1{font-family:Arial,Helvetica,sans-serif;font-size:clamp(65px,9.12vw,186px);font-weight:1000;letter-spacing:-.083em;line-height:.97;margin:8px 0 0 -.022em;transform:skew(-11deg) scaleX(.94);transform-origin:left;-webkit-text-stroke:.036em;filter:drop-shadow(0 5px 12px #0412323a)}
+h1{font-family:Arial,Helvetica,sans-serif;font-size:clamp(65px,9.12vw,186px);font-weight:1000;letter-spacing:-.035em;line-height:.97;margin:8px 0 0 -.022em;transform:skew(-11deg) scaleX(.94);transform-origin:left;-webkit-text-stroke:.017em;filter:drop-shadow(0 5px 12px #0412323a)}
 h1 span{color:var(--acid)}
 .panel{padding:clamp(20px,2vw,33px);width:clamp(340px,33vw,495px)}
 .label{font-size:12px;color:#dce8ff;letter-spacing:.16em;text-transform:uppercase;font-weight:750}
@@ -75,7 +75,7 @@ h2{font-size:36px;font-weight:850;letter-spacing:-.05em;margin:10px 0 22px}
 @media(max-aspect-ratio:91/100){
  #home{align-items:center;justify-content:space-between;padding:calc(var(--top) + 5.3vh) 0 calc(var(--bottom) + 2vh)}
  .title{margin:0;align-items:center}
- h1{font-size:min(17.8vw,11.5vh);transform-origin:center;margin-top:6px}
+ h1{font-size:min(17.4vw,11.5vh);transform-origin:center;margin-top:6px}
  .brand{font-size:11px;gap:9px}.logo{width:37px;height:19px}
  body.menu #shade{background:linear-gradient(180deg,#01061a93,transparent 36%,transparent 51%,#04122b80 66%,#030919ed)}
  .panel{width:min(89vw,435px);padding:22px}
@@ -792,7 +792,7 @@ function setCamera(){
 }
 function resize(){
  vw=innerWidth;vh=innerHeight;
- maxRatio=Math.min(devicePixelRatio||1,2,Math.sqrt(1950000/(vw*vh)));
+ maxRatio=Math.min(devicePixelRatio||1,2,Math.sqrt((context?1950000:1100000)/(vw*vh)));
  dpr=maxRatio;renderer.setPixelRatio(dpr);renderer.setSize(vw,vh,false);setCamera()
 }
 window.addEventListener('resize',resize);
@@ -881,7 +881,7 @@ function release(e){
 }
 for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,release);
 for(const ev of ['contextmenu','gesturestart','gesturechange','touchmove','dblclick','wheel'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&canPlay())pauseGame(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase!=='home'&&phase!=='over')pauseGame(true)});
 window.addEventListener('keydown',e=>{
  if(e.key==='Escape'||e.key.toLowerCase()==='p')pauseGame(!paused);
  if(e.code==='Space'&&canPlay()&&!server){e.preventDefault();toss(0,-2,0)}
@@ -1021,8 +1021,8 @@ function tick(now){
  if(homeMode||paused||phase==='over'){
   if(nextRender){renderGame(now);nextRender=false}return
  }
- if(elapsed>550){pauseGame(true);return}
- acc+=Math.min(elapsed/1000,.09);
+ if(elapsed>550){acc=0;renderGame(now);return}
+ acc+=clamp(elapsed/1000,0,.09);
  while(acc>=H){
   step(H);acc-=H;
   if(phase==='rally'){orb.rotation.x+=b.wx*H;orb.rotation.y+=b.wy*H;orb.rotation.z+=b.wz*H}
