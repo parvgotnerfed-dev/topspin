@@ -409,8 +409,113 @@ function step(h){
   endPoint(stage===1?hitter:receiver,stage===1?'Missed return':stage===-1?'Service fault':'Out');
  }
 }
+// Software path for browsers where WebGL is disabled. Use the same world coordinates,
+// pose matrices, camera projection and generated materials as the GPU path.
+function canvasRenderer(){
+ const c=canvas.getContext('2d',{alpha:false}),layer=document.createElement('canvas');
+ let scale=1,width,height,key='';
+ const v=new T.Vector3();
+ function point(x,y,z,obj){
+  v.set(x,y,z);if(obj)v.applyMatrix4(obj.matrixWorld);
+  v.project(camera);return [(1+v.x)*width*.5,(1-v.y)*height*.5]
+ }
+ function size(){
+  if(!width)return;
+  canvas.width=layer.width=Math.round(width*scale);
+  canvas.height=layer.height=Math.round(height*scale);
+  c.setTransform(scale,0,0,scale,0,0);key=''
+ }
+ function bake(){
+  const g=layer.getContext('2d');g.setTransform(scale,0,0,scale,0,0);
+  const tex=arena.image;
+  g.drawImage(tex,tex.width*arena.offset.x,0,tex.width*arena.repeat.x,tex.height,0,0,width,height);
+  const far=point(-W,0,-L),near=point(-W,0,L);
+  if(!homeMode){
+   let y=point(0,-.76,-4.75)[1];
+   g.drawImage(floorMap.image,0,y,width,height-y);
+   const rh=point(0,-.37,-4.75)[1];
+   for(let i=-2;i<=2;i++)g.drawImage(railTex.image,width/2+(i-.5)*(y-rh)*5.5,rh,(y-rh)*5.5+.6,y-rh);
+   for(let sign of [-1,1]){
+    const foot=point(.58*sign,-.76,1.03),top=point(.58*sign,0,1.03);
+    g.lineWidth=width*.013;g.strokeStyle='#0c1423';g.beginPath();g.moveTo(...foot);g.lineTo(...top);g.stroke();
+   }
+   const apron=point(-W,-.094,L);
+   g.fillStyle='#121f33';g.fillRect(near[0],near[1]-1,width-2*near[0],apron[1]-near[1]+1);
+   const bh=apron[1]-near[1];
+   g.drawImage(badge.image,width/2-3*bh,near[1]+.16*bh,6*bh,.65*bh)
+  }
+  // Resample the table in horizontal strips to preserve perspective.
+  let previous=far[1];
+  const map=surf.image;
+  for(let i=1;i<=800;i++){
+   const z=L*(i/400-1),left=point(-W,0,z),right=point(W,0,z);
+   if(left[1]<previous||previous>height)break;
+   g.drawImage(map,0,map.height*(i-1)/800,map.width,map.height/800,left[0],previous,right[0]-left[0],left[1]-previous+.88);
+   previous=left[1]
+  }
+  const [x1,y1]=point(-W-N,N,0),[x2,y2]=point(W+N,0,0);
+  g.globalAlpha=homeMode?.43:.89;g.drawImage(cord.image,x1,y1,x2-x1,y2-y1);g.globalAlpha=1;
+  g.fillStyle='#dae3f3';g.fillRect(x1,y1,x2-x1,Math.max(1,(y2-y1)*.08));g.fillStyle='#101c2e';
+  for(let x of [x1,x2])g.fillRect(x-2,y1-1,5,(y2-y1)*1.2);
+  key=String(homeMode)
+ }
+ function shade(x,z,r,opacity){
+  if(Math.abs(z)>L||Math.abs(x)>W)return;
+  const p=point(x,0,z),size=point(x+r,0,z)[0]-p[0];
+  c.globalAlpha=opacity;c.drawImage(dark,p[0]-size,p[1]-.45*size,size*2,.9*size);c.globalAlpha=1
+ }
+ const dark=document.createElement('canvas');dark.width=dark.height=128;
+ const dc=dark.getContext('2d');bloom(dc,64,64,64,'0,6,16',.99);bloom(dc,64,64,40,'0,0,16',.8);
+ function bat(obj,mat){
+  obj.updateMatrixWorld();
+  const p=(x,y,z)=>point(x,y,z,obj);
+  const [x,y]=p(0,0,.007),[x1,y1]=p(.082,0,.007),[x2,y2]=p(0,-.088,.007);
+  function face(z,fill){
+   const a=p(0,0,z);
+   c.save();c.setTransform(scale*(x1-x)/100,scale*(y1-y)/100,scale*(x2-x)/100,scale*(y2-y)/100,scale*a[0],scale*a[1]);
+   c.beginPath();c.ellipse(0,0,100,100,0,0,Math.PI*2);
+   c.fillStyle=fill;c.fill();
+   if(z>0){
+    c.save();c.clip();c.drawImage(mat.map.image,-101,-101,202,202);c.restore();
+    c.save();c.beginPath();c.moveTo(-18,74);c.quadraticCurveTo(-12,133,-21,202);c.quadraticCurveTo(0,209,21,202);c.quadraticCurveTo(12,133,18,74);c.closePath();
+    c.clip();c.drawImage(veneer.image,-23,70,46,144);
+    c.fillStyle='#18243a';c.fillRect(-10,70,20,145);c.fillStyle='#bc854b';c.fillRect(-5,70,10,145);
+    c.fillStyle='#17223c';c.beginPath();c.arc(0,174,11,0,7);c.fill();mark(c,-8,171,.18,'#f6c378');c.restore()
+   }
+   c.restore()
+  }
+  face(-.007,'#111827');face(-.003,'#d7a16c');face(.003,'#632222');face(.007,'#c22726')
+ }
+ function sphere(){
+  const {x,y,z}=orb.position;if(z>camera.position.z-.15)return;
+  const [u,w]=point(x,y,z),r=Math.max(1,point(x+R,y,z)[0]-u);
+  c.save();c.translate(u,w);
+  const g=c.createRadialGradient(-.35*r,-.49*r,0,0,0,r);
+  g.addColorStop(0,'white');g.addColorStop(.6,'#fafcff');g.addColorStop(1,'#a7afc6');c.fillStyle=g;
+  c.shadowColor='#c9e8ff';c.shadowBlur=homeMode?0:5;
+  c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();
+  if(homeMode){c.rotate(-.46);mark(c,-.06*r,.28*r,r*.004,'#323647')}
+  c.restore()
+ }
+ return {capabilities:{getMaxAnisotropy:()=>1},
+  setSize(w,h){width=w;height=h;size()},setPixelRatio(r){scale=r;size()},
+  render(){
+   if(key!==String(homeMode))bake();
+   c.drawImage(layer,0,0,width,height);
+   const o=orb.position;
+   if(homeMode){
+    shade(.135,1.064,.136,.97);shade(.25,1.12,.09,.88);
+   }else{
+    shade(me.x,me.z,.15,.56);shade(bot.x,bot.z,.15,.56);bat(opponent,black);
+   }
+   shade(o.x,o.z,.03+Math.max(0,o.y)*.16,clamp(.97-o.y*2,.27,1));bat(player,red);sphere()
+  }
+ }
+}
 const $=id=>document.getElementById(id),T=THREE,canvas=$('game');
-const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
+const options={antialias:true,powerPreference:'high-performance',alpha:false};
+const context=canvas.getContext('webgl2',options)||canvas.getContext('webgl',options);
+const renderer=context?new T.WebGLRenderer({canvas,context,...options}):canvasRenderer();
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.016,38);
 let vw=0,vh=0,dpr=1,maxRatio=1,homeMode=true;
 function paint(w,h,draw){
